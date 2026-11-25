@@ -17,14 +17,33 @@ function rl_out_dir()
 	return $dir ? rtrim($dir, '/').'/' : RL_DIR.'rendered_opportunities/';
 }
 
+/*
+ * Output size.  The templates and every coordinate in the renderers are in 1600x2074 "design"
+ * pixels; RL_SCALE scales the canvas, coordinates and font sizes together, so text is drawn
+ * natively at the smaller size (not a downsampled 1600px render).  Only the template art
+ * (border, rules, logo) is resampled.  0.75 = 1200x1556, body text 24px.  Set 1.0 for the old size.
+ */
+define('RL_SCALE',		0.75);
+define('RL_DESIGN_W',		1600);
+define('RL_DESIGN_H',		2074);
+define('RL_CANVAS_W',		(int)round(RL_DESIGN_W * RL_SCALE));
+define('RL_CANVAS_H',		(int)round(RL_DESIGN_H * RL_SCALE));
+
+//Palette size for saved PNGs (see rl_save_png).  The pages are black/grey text, white and NASA red.
+define('RL_PNG_COLORS',		16);
+
+//Design pixels / font points -> output
+function rl_px($v)	{ return (int)round($v * RL_SCALE); }
+function rl_pt($size)	{ return $size * RL_SCALE; }
+
 //Line spacing used for all multi-line text (GD's own spacing for these fonts is ~1.4x the point size)
 define('RL_LINE_SPACING', 1.4);
 
 //Description body: both templates have the same body box (x 52..1550), so pages wrap identically
-define('RL_BODY_X',		111);
-define('RL_BODY_WIDTH',		1380);
-define('RL_BODY_SIZE',		32);
-define('RL_BODY_LINE_HEIGHT',	45);
+define('RL_BODY_X',		rl_px(111));
+define('RL_BODY_WIDTH',		rl_px(1380));
+define('RL_BODY_SIZE',		rl_pt(32));
+define('RL_BODY_LINE_HEIGHT',	45 * RL_SCALE);	//Not rounded, so the page holds the same number of lines
 define('RL_MAIN_PAGE_LINES',	32);	//Lines that fit in the description box on the first page
 define('RL_ADDL_PAGE_LINES',	39);	//Lines that fit on a continuation page
 define('RL_MAX_ADDL_PAGES',	3);	//1 memo + 3 continuation pages = the 4-image limit on Mastodon/Bluesky
@@ -264,6 +283,31 @@ function rl_draw_lines($im, $lines, $font, $size, $color, $x, $y, $line_height =
 		$lx	= ($align === 'center') ? $x - rl_width($line, $font, $size) / 2 : $x;
 		imagettftext($im, $size, 0, (int)round($lx), (int)round($y + $i * $line_height), $color, $font, $line);
 	}
+}
+
+//Load a 1600x2074 template and resample it to the output canvas size (alpha kept for overlays)
+function rl_load_template($path)
+{
+	$src	= @imagecreatefrompng($path);
+	if (!$src || RL_SCALE == 1.0) return $src;
+	$dst	= imagecreatetruecolor(RL_CANVAS_W, RL_CANVAS_H);
+	imagealphablending	($dst, false);
+	imagesavealpha		($dst, true);
+	imagefilledrectangle	($dst, 0, 0, RL_CANVAS_W, RL_CANVAS_H, imagecolorallocatealpha($dst, 255, 255, 255, 127));
+	imagecopyresampled	($dst, $src, 0, 0, 0, 0, RL_CANVAS_W, RL_CANVAS_H, imagesx($src), imagesy($src));
+	imagedestroy($src);
+	return $dst;
+}
+
+/*
+ * Save a page as a palette PNG.  The pages are flat text cards, so RL_PNG_COLORS colors (via GD's
+ * libimagequant, the pngquant engine) keep the antialiasing and the red logo clean at ~1/3 the bytes.
+ * No dithering: it would speckle the white background and cost bytes.
+ */
+function rl_save_png($im, $path)
+{
+	imagetruecolortopalette	($im, false, RL_PNG_COLORS);
+	return imagepng		($im, $path, 9);
 }
 
 //Drop blank lines from the start and end of a page's worth of lines

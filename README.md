@@ -23,7 +23,10 @@ alerts), `render_lib.inc` (pixel-accurate text wrapping and fitting for the imag
 
 ## Requirements
 
-- PHP 8.2+ CLI with `mysqli`, `gd` (FreeType), `curl`, `mbstring`, `iconv`
+- PHP 8.2+ CLI with `mysqli`, `gd` (FreeType), `curl`, `mbstring`, `iconv`. For the smallest,
+  cleanest images, GD should be linked with libimagequant (Debian's `libgd3` is; check with
+  `ldd $(php -r 'echo ini_get("extension_dir");')/gd.so` → `libgd.so.3`, then `ldd` that for
+  `libimagequant`). Without it GD falls back to its own palette quantizer, which still works.
 - MariaDB or MySQL
 - `bash`, `curl`, `jq`, `file`, `flock` (for `nasatoot.sh` and cron)
 - A [SAM.gov public API key](https://open.gsa.gov/api/get-opportunities-public-api/) (expires every 90 days)
@@ -59,6 +62,14 @@ this repository:
 
 Any TrueType font can be substituted by changing the file names in `render_opportunity.php` and
 `render_addl_pages.php`.
+
+### Image size
+
+Pages are rendered at 1200x1556 (`RL_SCALE` 0.75 of the 1600x2074 templates; coordinates and font
+sizes scale with it, so text is drawn natively) and saved as 16-color palette PNGs
+(`RL_PNG_COLORS`, see `rl_save_png()` in `render_lib.inc`). That's about 40-90 KB per page instead
+of 300-400 KB. Set `RL_SCALE` to 1.0 to go back to full size. Test-render without touching the
+live folder or the database with `RENDER_OUT_DIR=/tmp/x php render_opportunity.php <noticeId>`.
 
 ## Secrets
 

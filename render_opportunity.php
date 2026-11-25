@@ -148,10 +148,10 @@ if(empty($noticeId))
 $template_path		= RL_DIR."templates/memo_template.png";
 echo "Template: $template_path\n";
 
-//Define our workspace, 1600/2074 to match the template
-$im			= imagecreatetruecolor(1600,2074);
-$template_image		= imagecreatefrompng($template_path);
-$award_overlay		= imagecreatefrompng(RL_DIR."templates/awarded_template.png");
+//Define our workspace, the template's 1600x2074 scaled by RL_SCALE
+$im			= imagecreatetruecolor(RL_CANVAS_W, RL_CANVAS_H);
+$template_image		= rl_load_template($template_path);
+$award_overlay		= rl_load_template(RL_DIR."templates/awarded_template.png");
 
 if(!$template_image)
 {
@@ -176,7 +176,7 @@ imagesavealpha		($im, true);
 imagefilledrectangle($im, 0, 0, $image_width, $image_height, $transparent);
 
 /*
- * Template layout (pixels), measured from memo_template.png:
+ * Template layout (design pixels, scaled by rl_px/rl_pt below), measured from memo_template.png:
  *   heading row     y  52-155, logo starts at x 1231
  *   posted | due | office row   y 156-215, columns x 52-431 | 432-867 | 868-1550
  *   title box       x 52-867,  y 216-435
@@ -198,6 +198,7 @@ foreach ($slots as $s)
 {
 	list($text, $f, $size, $min, $x, $y, $w, $align)	= $s;
 	if (trim($text) === '') continue;
+	list($size, $min, $x, $y, $w)	= array(rl_pt($size), rl_pt($min), rl_px($x), rl_px($y), rl_px($w));
 	list($fit_size, $fit_text)	= rl_fit_line($text, $f, $w, $size, $min);
 	if ($fit_size != $size)
 	{
@@ -210,17 +211,17 @@ foreach ($slots as $s)
 }
 
 //Title: wraps inside its box, shrinking for long titles (first baseline at 34pt stays at y 263 as before)
-list($asc34)				= rl_metrics($font, 34);
-list($t_size, $t_lines, $t_y, $t_lh)	= rl_fit_block($title, $font, 790, 263 - $asc34, 425, 34, 18);
-rl_draw_lines($im, $t_lines, $font, $t_size, $black, 65, $t_y, $t_lh);
+list($asc34)				= rl_metrics($font, rl_pt(34));
+list($t_size, $t_lines, $t_y, $t_lh)	= rl_fit_block($title, $font, rl_px(790), rl_px(263) - $asc34, rl_px(425), rl_pt(34), rl_pt(18));
+rl_draw_lines($im, $t_lines, $font, $t_size, $black, rl_px(65), $t_y, $t_lh);
 
 //Contact box
-list($asc22)				= rl_metrics($times, 22);
-list($c_size, $c_lines, $c_y, $c_lh)	= rl_fit_block($contact_box, $times, 655, 248 - $asc22, 345, 22, 14);
-rl_draw_lines($im, $c_lines, $times, $c_size, $black, 880, $c_y, $c_lh);
+list($asc22)				= rl_metrics($times, rl_pt(22));
+list($c_size, $c_lines, $c_y, $c_lh)	= rl_fit_block($contact_box, $times, rl_px(655), rl_px(248) - $asc22, rl_px(345), rl_pt(22), rl_pt(14));
+rl_draw_lines($im, $c_lines, $times, $c_size, $black, rl_px(880), $c_y, $c_lh);
 
 //Description, fixed left margin so every page lines up
-rl_draw_lines($im, $main_lines, $times, RL_BODY_SIZE, $black, RL_BODY_X, 560, RL_BODY_LINE_HEIGHT);
+rl_draw_lines($im, $main_lines, $times, RL_BODY_SIZE, $black, RL_BODY_X, rl_px(560), RL_BODY_LINE_HEIGHT);
 
 //Overlay transparent working area on template
 imagecopy($template_image, $im, 0,0,0,0,$image_width, $image_height);
@@ -231,7 +232,7 @@ if($is_award == true)
 	imagecopy($template_image, $award_overlay,0,0,0,0,$image_width, $image_height);
 }
 
-imagepng	($template_image, $out_dir."$noticeId.png");
+rl_save_png	($template_image, $out_dir."$noticeId.png");
 
 //If there are additional pages to be rendered, spawn that now
 if($render_addl_pages == true)

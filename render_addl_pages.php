@@ -55,11 +55,11 @@ if (!getenv('RENDER_OUT_DIR'))	//Test renders don't touch the DB
 //Take a page's worth of (pre-wrapped) lines and render it to an image
 function render_page($page_lines, $path)
 {
-	$template_image		= imagecreatefrompng(RL_DIR."templates/memo_addl_page_template.png");
+	$template_image		= rl_load_template(RL_DIR."templates/memo_addl_page_template.png");
 	imagealphablending	($template_image, true);
 
-	//Define our workspace, 1600/2074 to match the template
-	$im			= imagecreatetruecolor(1600,2074);
+	//Define our workspace, the template's 1600x2074 scaled by RL_SCALE
+	$im			= imagecreatetruecolor(RL_CANVAS_W, RL_CANVAS_H);
 	$image_width		= imagesx($im);
 	$image_height		= imagesy($im);
 
@@ -73,11 +73,11 @@ function render_page($page_lines, $path)
 	imagefilledrectangle($im, 0, 0, $image_width, $image_height, $transparent);
 
 	//Same left margin, size and spacing as the first page's description
-	rl_draw_lines($im, $page_lines, $times, RL_BODY_SIZE, $black, RL_BODY_X, 240, RL_BODY_LINE_HEIGHT);
+	rl_draw_lines($im, $page_lines, $times, RL_BODY_SIZE, $black, RL_BODY_X, rl_px(240), RL_BODY_LINE_HEIGHT);
 
 	//Overlay transparent working area on template
 	imagecopy($template_image, $im, 0,0,0,0,$image_width, $image_height);
-	imagepng	($template_image, $path);
+	rl_save_png	($template_image, $path);
 	echo "Rendered $path\n";
 }
 
