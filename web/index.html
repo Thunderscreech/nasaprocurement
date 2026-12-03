@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NASA Procurement Tracker</title>
+<meta name="description" content="Search, sort, chart and map NASA contracts, modifications and SAM.gov notices tracked by the NASA Procurement bot.">
+<link rel="icon" href="logo.png">
+<link rel="canonical" href="https://deltayeet.net/nasaprocurement/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="DeltaYeet.net">
+<meta property="og:title" content="NASA Procurement Tracker">
+<meta property="og:description" content="Search, sort, chart and map NASA contracts, modifications and SAM.gov notices tracked by the NASA Procurement bot.">
+<meta property="og:url" content="https://deltayeet.net/nasaprocurement/">
+<meta property="og:image" content="https://deltayeet.net/nasaprocurement/og-image.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="NASA Procurement logo">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://deltayeet.net/nasaprocurement/og-image.png">
+<meta name="theme-color" content="#e00000">
+<script>
+  // Apply the saved theme before first paint
+  try { var t = localStorage.getItem('np-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="style.css?v=5">
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <a class="brandline" href="./" aria-label="NASA Procurement home">
+      <img class="logo" src="logo.png" alt="NASA Procurement" width="185" height="70">
+      <span class="sub">Tracks NASA contracts, modifications, and more. Part of the DeltaYeet.net family of fine space bots.</span>
+    </a>
+    <a class="social" href="https://social.deltayeet.net/@NASAProcurement" rel="me noopener" title="Follow @NASAProcurement@social.deltayeet.net on Mastodon">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M23.268 5.313c-.35-2.578-2.617-4.61-5.304-5.004C17.51.242 15.792 0 11.813 0h-.03c-3.98 0-4.835.242-5.288.309C3.882.692 1.496 2.518.917 5.127.64 6.412.61 7.837.661 9.143c.074 1.874.088 3.745.26 5.611.118 1.24.325 2.47.62 3.68.55 2.237 2.777 4.098 4.96 4.857 2.336.792 4.849.923 7.256.38.265-.061.527-.132.786-.213.585-.184 1.27-.39 1.774-.753a.057.057 0 0 0 .023-.043v-1.809a.052.052 0 0 0-.02-.041.053.053 0 0 0-.046-.01 20.282 20.282 0 0 1-4.709.545c-2.73 0-3.463-1.284-3.674-1.818a5.593 5.593 0 0 1-.319-1.433.053.053 0 0 1 .066-.054c1.517.363 3.072.546 4.632.546.376 0 .75 0 1.125-.01 1.57-.044 3.224-.124 4.768-.422.038-.008.077-.015.11-.024 2.435-.464 4.753-1.92 4.989-5.604.008-.145.03-1.52.03-1.67.002-.512.167-3.63-.024-5.545zm-3.748 9.195h-2.561V8.29c0-1.309-.55-1.976-1.67-1.976-1.23 0-1.846.79-1.846 2.35v3.403h-2.546V8.663c0-1.56-.617-2.35-1.848-2.35-1.112 0-1.668.668-1.67 1.977v6.218H4.822V8.102c0-1.31.337-2.35 1.011-3.12.696-.77 1.608-1.164 2.74-1.164 1.311 0 2.302.5 2.962 1.498l.638 1.06.638-1.06c.66-.999 1.65-1.498 2.96-1.498 1.13 0 2.043.395 2.74 1.164.675.77 1.012 1.81 1.012 3.12z"/></svg>
+      <span>@NASAProcurement</span>
+    </a>
+    <nav class="tabs" role="tablist">
+      <button class="tab" role="tab" data-tab="contracts" data-tip="Contracts this bot follows on USAspending.gov, the government&#x27;s official spending database, plus the orders placed under them." aria-selected="true">Contracts<span class="count" id="tc-contracts"></span></button>
+      <button class="tab" role="tab" data-tab="mods" data-tip="Every change made to those contracts after they were signed: adding or removing money, extending deadlines, changing the work, or paperwork fixes." aria-selected="false">Modifications<span class="count" id="tc-mods"></span></button>
+      <button class="tab" role="tab" data-tab="notices" data-tip="Public announcements NASA posts on SAM.gov, the government&#x27;s contracting bulletin board: requests for bids, market research, and award announcements. Often the first public sign that NASA wants to buy something." aria-selected="false">SAM.gov notices<span class="count" id="tc-notices"></span></button>
+    </nav>
+    <button class="theme-btn" id="themeBtn" type="button" title="Switch light / dark mode"></button>
+  </div>
+</header>
+
+<main>
+  <!-- ============ Latest spending feed (newest funding actions across all tracked contracts) ============ -->
+  <section class="card feed" id="feed" aria-labelledby="feed-h" hidden>
+    <div class="card-h"><h2 id="feed-h" data-tip="The newest modifications that added or removed money, across every tracked contract. Click a contract to see its full history.">Latest spending</h2><span class="hint" id="feed-hint"></span>
+      <div class="right"><button class="btn" id="feed-all" type="button">All modifications →</button></div></div>
+    <div class="card-b"><ol class="feed-list" id="feed-list"></ol></div>
+  </section>
+
+  <!-- ============ Shared filters for Contracts + Modifications ============ -->
+  <section id="cfilters" class="filters" aria-label="Contract filters">
+    <label class="field grow search"><span>Search</span>
+      <input id="f-q" type="search" placeholder='e.g. "SLS boeing", "CLPS -firefly", 80MSFC20C0034' autocomplete="off"></label>
+    <label class="field"><span data-tip="The top-level contract something sits under. An umbrella contract and all the orders placed through it count as one program.">Program</span><select id="f-program"><option value="">All programs</option></select></label>
+    <label class="field"><span data-tip="The company or organization that holds the contract (the &quot;prime&quot; contractor). Subcontractors aren&#x27;t listed in this data.">Recipient</span><select id="f-recipient"><option value="">All recipients</option></select></label>
+    <label class="field"><span data-tip="The state where the recipient company is based.">State</span><select id="f-state"><option value="">All states</option></select></label>
+    <label class="field"><span data-tip="IDV: an umbrella contract that sets terms and a maximum value; actual work is bought through orders under it. Task / delivery orders: individual purchases made under an IDV. Standalone: a single contract with its own fixed scope.">Kind</span><select id="f-kind">
+      <option value="">All</option><option value="idv">IDVs (umbrella contracts)</option><option value="child">Task / delivery orders</option><option value="contract">Standalone contracts</option></select></label>
+    <label class="field"><span data-tip="Only count contract actions (awards and modifications) dated in this range. Totals, charts and the map update to match.">Action from</span><input id="f-from" type="date"></label>
+    <label class="field"><span>to</span><input id="f-to" type="date"></label>
+    <label class="field" id="f-type-wrap" hidden><span data-tip="What kind of change a modification was, such as adding funds, exercising an option, or a paperwork update. Hover a type in the table for details.">Action type</span><select id="f-type"><option value="">All action types</option></select></label>
+    <label class="field" id="f-min-wrap" hidden><span data-tip="Only show modifications whose dollar change is at least this big, counting money removed (negative amounts) too.">|Amount| ≥</span><input id="f-min" type="number" min="0" step="1000000" placeholder="$" style="width:120px"></label>
+    <label class="check"><input id="f-moddesc" type="checkbox"> <span data-tip="Also search the short notes written on each modification, not just contract names, companies and numbers.">Search mod descriptions</span></label>
+    <label class="check"><input id="f-inactive" type="checkbox"> <span data-tip="Also show contracts the bot no longer checks for updates, usually ones that have finished.">Include paused</span></label>
+    <button class="btn" id="f-reset" type="button">Reset</button>
+  </section>
+  <div class="chips" id="cchips"></div>
+
+  <!-- ============ Contracts ============ -->
+  <section class="view" id="view-contracts">
+    <div class="kpis" id="c-kpis"></div>
+    <div class="grid2">
+      <div class="card">
+        <div class="card-h"><h2 data-tip="Money committed to these contracts, plotted by the date of each action. Cumulative shows the running total; by year / by month show what was added in each period.">Obligations over time</h2><span class="hint" id="c-chart-hint"></span>
+          <div class="right"><div class="seg" id="c-chart-mode">
+            <button aria-pressed="true" data-v="cum">Cumulative</button><button aria-pressed="false" data-v="year">By year</button><button aria-pressed="false" data-v="month">By month</button></div></div></div>
+        <div class="card-b"><div class="chart-box"><canvas id="c-chart" aria-label="Obligations over time"></canvas></div>
+          <div class="legend" id="c-legend"></div></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2 data-tip="Circles sized by dollars obligated. Recipient = the company&#x27;s address. Place of performance = where the work is actually done, like a factory or launch site.">Where the money goes</h2><span class="hint" id="c-map-hint"></span>
+          <div class="right"><div class="seg" id="c-map-basis">
+            <button aria-pressed="true" data-v="r">Recipient</button><button aria-pressed="false" data-v="p">Place of performance</button></div></div></div>
+        <div class="card-b"><div class="map" id="c-map"></div></div>
+      </div>
+    </div>
+    <div class="card mt">
+      <div class="card-h"><h2>Contracts</h2><span class="hint" id="c-count"></span>
+        <div class="right"><button class="btn" id="c-csv" type="button">Download CSV</button></div></div>
+      <div class="card-b" style="padding:6px 0 0"><div class="table-wrap"><table class="data" id="c-table"></table></div>
+        <div class="pager" id="c-pager"></div></div>
+    </div>
+  </section>
+
+  <!-- ============ Modifications ============ -->
+  <section class="view" id="view-mods" hidden>
+    <div class="kpis" id="m-kpis"></div>
+    <div class="grid2">
+      <div class="card">
+        <div class="card-h"><h2 data-tip="Net money added or removed by modifications, grouped by the date each was signed.">Spending by modification date</h2><span class="hint" id="m-chart-hint"></span>
+          <div class="right"><div class="seg" id="m-chart-mode">
+            <button aria-pressed="false" data-v="cum">Cumulative</button><button aria-pressed="true" data-v="year">By year</button><button aria-pressed="false" data-v="month">By month</button></div></div></div>
+        <div class="card-b"><div class="chart-box"><canvas id="m-chart" aria-label="Modification spending over time"></canvas></div>
+          <div class="legend" id="m-legend"></div></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2 data-tip="What kinds of changes were made, counted by type. Hover a bar for what each type means.">Action types</h2><span class="hint">Share of matching modifications</span></div>
+        <div class="card-b"><div class="chart-box"><canvas id="m-types" aria-label="Modifications by action type"></canvas></div></div>
+      </div>
+    </div>
+    <div class="card mt">
+      <div class="card-h"><h2>Modifications</h2><span class="hint" id="m-count"></span>
+        <div class="right"><button class="btn" id="m-csv" type="button">Download CSV</button></div></div>
+      <div class="card-b" style="padding:6px 0 0"><div class="table-wrap"><table class="data" id="m-table"></table></div>
+        <div class="pager" id="m-pager"></div></div>
+    </div>
+  </section>
+
+  <!-- ============ SAM.gov notices ============ -->
+  <section class="view" id="view-notices" hidden>
+    <section class="filters" aria-label="Notice filters">
+      <label class="field grow search"><span>Search</span>
+        <input id="n-q" type="search" placeholder='Words must all match; prefix with - to exclude' autocomplete="off"></label>
+      <label class="field"><span data-tip="The stage of the buying process the notice is from: early market research, a request for bids, or an award announcement. Hover a type badge in the table for details.">Notice type</span><select id="n-type"><option value="">All types</option></select></label>
+      <label class="field"><span data-tip="The NASA contracting office running the purchase, usually at a field center like Kennedy or Marshall.">Office</span><select id="n-office"><option value="">All offices</option></select></label>
+      <label class="field"><span data-tip="The state where the work will be done.">Performance state</span><select id="n-state"><option value="">All states</option></select></label>
+      <label class="field"><span data-tip="Whether competition is limited to certain kinds of businesses, such as small or veteran-owned firms. &quot;No set-aside&quot; means any company can compete.">Set-aside</span><select id="n-setaside"><option value="">Any</option></select></label>
+      <label class="field"><span data-tip="Only show notices posted to SAM.gov in this date range.">Posted from</span><input id="n-from" type="date"></label>
+      <label class="field"><span>to</span><input id="n-to" type="date"></label>
+      <label class="field"><span data-tip="Only show notices listing an award amount of at least this much.">Award ≥</span><input id="n-min" type="number" min="0" step="100000" placeholder="$" style="width:110px"></label>
+      <label class="check"><input id="n-fulltext" type="checkbox"> <span data-tip="Search the full body of each notice, not just titles, numbers, offices and places. Finds more, but runs a bit slower.">Full notice text</span></label>
+      <label class="check"><input id="n-open" type="checkbox"> <span data-tip="Only show notices whose response deadline hasn&#x27;t passed, meaning companies can still reply or bid.">Open for responses</span></label>
+      <button class="btn" id="n-reset" type="button">Reset</button>
+    </section>
+    <div class="chips" id="nchips"></div>
+    <div class="kpis" id="n-kpis"></div>
+    <div class="grid2">
+      <div class="card">
+        <div class="card-h"><h2 data-tip="How many notices NASA posted each month, stacked by notice type.">Notices posted per month</h2><span class="hint">by notice type</span></div>
+        <div class="card-b"><div class="chart-box"><canvas id="n-chart" aria-label="Notices per month by type"></canvas></div>
+          <div class="legend" id="n-legend"></div>
+          <div class="card-h" style="padding:12px 0 0"><h2 style="font-size:13px" data-tip="Total dollar amounts listed in award notices each month.">Award dollars announced per month</h2></div>
+          <div class="chart-box small"><canvas id="n-awards" aria-label="Award dollars per month"></canvas></div></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2 data-tip="Place of performance = where the work will be done. Contracting office = the NASA office running the purchase. Circle size = number of notices.">Notice locations</h2><span class="hint" id="n-map-hint"></span>
+          <div class="right"><div class="seg" id="n-map-basis">
+            <button aria-pressed="true" data-v="pop">Place of performance</button><button aria-pressed="false" data-v="office">Contracting office</button></div></div></div>
+        <div class="card-b"><div class="map" id="n-map" style="height:520px"></div></div>
+      </div>
+    </div>
+    <div class="card mt">
+      <div class="card-h"><h2>Notices</h2><span class="hint" id="n-count"></span>
+        <div class="right"><label class="check">Per page <select id="n-per" class="btn" style="min-height:30px;padding:2px 6px"><option>25</option><option selected>50</option><option>100</option><option>250</option></select></label></div></div>
+      <div class="card-b" style="padding:6px 0 0"><div class="table-wrap"><table class="data" id="n-table"></table></div>
+        <div class="pager" id="n-pager"></div></div>
+    </div>
+  </section>
+</main>
+
+<dialog class="detail" id="detail" aria-labelledby="d-title">
+  <div class="d-head"><div><h3 id="d-title"></h3><div class="sub" id="d-sub"></div></div>
+    <button class="x" type="button" id="d-close" aria-label="Close">×</button></div>
+  <div class="d-body" id="d-body"></div>
+</dialog>
+
+<footer class="footer">
+  Contract and modification data: <a href="https://www.usaspending.gov" rel="noopener">USAspending.gov</a>, refreshed hourly for tracked contracts.
+  Notices: <a href="https://sam.gov" rel="noopener">SAM.gov</a>, refreshed every 20 minutes.
+  Locations geocoded from US Census Bureau Gazetteer files. Not affiliated with or endorsed by NASA.
+  <span id="updated"></span>
+Contact: <a href="mailto:ben@hallert.net">ben@hallert.net</a>
+
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="glossary.js?v=1"></script>
+<script src="app.js?v=8"></script>
+</body>
+</html>
