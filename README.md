@@ -12,6 +12,8 @@ task orders and spending changes.
 | `nasasamscraper.php` | every 20 min | Runs each search in `saved_searches` against the SAM.gov v2 API (last 10 days) and upserts results into `opportunities`. Fetches each notice's full description via `get_description.php`. |
 | `procurement_check.php` | every 10 min | Takes up to 5 unposted NASA notices, renders them (`render_opportunity.php`, plus `render_addl_pages.php` for long notices), and posts to Mastodon (`nasatoot.sh`) and Bluesky (`bluesky_lib.inc`). Each platform is tracked separately, so a retry never double-posts. |
 | `contract_monitor.php` | hourly | For contracts in `hv_contracts`, finds new child task orders and new modifications on USAspending and sends alerts. |
+| `facebook_post.php changes` | hourly, after `contract_monitor.php` | Posts significant new contract actions to the Facebook Page: any action moving at least $10M either way, or a new base award of at least $1M, first seen in the last 72 h. At most 3 per run. Recorded in `fb_posts`, so nothing posts twice. The first real run records what is already there as `baseline` without posting. |
+| `facebook_post.php weekly` | Wednesdays | Renders the weekly report graphic for the previous Mon-Sun (`render_weekly_report.php`: totals, a US tile map of where the work is done, programs funded, a 12-week trend, biggest actions, SAM.gov notices) and posts it with a caption. |
 | `turnon.php` / `turnoff.php` | manual | Pause or resume posting (`control_data.active`). |
 
 Shared code: `common.inc` (DB connection, helpers, `db_query()` prepared statements),
@@ -75,7 +77,13 @@ live folder or the database with `RENDER_OUT_DIR=/tmp/x php render_opportunity.p
 
 All credentials live in `config.ini`, which is excluded by `.gitignore` (the ignore file is an
 allowlist, so new files stay untracked until they're added to it on purpose). Bluesky session
-tokens are cached in `bluesky_session.json` (mode 600, also ignored).
+tokens are cached in `bluesky_session.json` (mode 600, also ignored). The Facebook Page id and
+Page token go in `facebook_config.ini` (`page_id = ...`, `page_token = "..."`, mode 600, also ignored).
+
+Facebook testing: `php facebook_post.php changes --dry-run` and `php facebook_post.php weekly [YYYY-MM-DD] --dry-run`
+print what would be posted without posting or recording anything. `php render_weekly_report.php [YYYY-MM-DD]`
+renders just the graphic to `rendered_reports/`. Thresholds can be overridden in `config.ini`
+(`FB_MIN_AMOUNT`, `FB_MIN_NEW_AWARD`, `FB_MAX_AGE_DAYS`, `FB_WINDOW_HOURS`, `FB_MAX_PER_RUN`).
 
 ## License
 

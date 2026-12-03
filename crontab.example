@@ -4,6 +4,11 @@
 */10 * * * * flock -n /run/lock/nasaprocurement-procurement_check.lock -c 'php /opt/nasaprocurement/procurement_check.php > /opt/nasaprocurement/procurement_check.log 2>&1'
 20 * * * * flock -n /run/lock/nasaprocurement-contract_monitor.lock -c 'php /opt/nasaprocurement/contract_monitor.php > /opt/nasaprocurement/contract_monitor.log 2>&1'
 
+# Facebook Page: significant contract actions after each contract_monitor run, and the weekly
+# report graphic on Wednesdays for the previous Mon-Sun (USAspending reports a few days late)
+35 * * * * flock -n /run/lock/nasaprocurement-facebook.lock -c 'php /opt/nasaprocurement/facebook_post.php changes > /opt/nasaprocurement/facebook_changes.log 2>&1'
+0 10 * * 3 flock -w 600 /run/lock/nasaprocurement-facebook.lock -c 'php /opt/nasaprocurement/facebook_post.php weekly > /opt/nasaprocurement/facebook_weekly.log 2>&1'
+
 # Housekeeping: rendered images are only needed until they're posted
 0 1 * * * find /opt/nasaprocurement/rendered_opportunities/ -type f -mtime +30 -delete
 55 7 * * * /home/chairboy/nasaprocurement/cron/error_triage.sh > /dev/null 2>&1   # daily Claude triage of logs/errors.md

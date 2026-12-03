@@ -27,6 +27,9 @@
 !/errors.php
 !/cron/
 !/turnoff.php
+!/render_weekly_report.php
+!/facebook_lib.inc
+!/facebook_post.php
 !/nasatoot.sh
 
 !/templates/
@@ -41,3 +44,5 @@ config.ini
 *.sql.gz
 bluesky_session.json
 bluesky_config.ini
+
+facebook_config.ini

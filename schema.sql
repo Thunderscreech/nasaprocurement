@@ -33,6 +33,18 @@ CREATE TABLE `hv_contracts` (
   PRIMARY KEY (`hv_contract_id`),
   KEY `hv_parent_id` (`hv_parent_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+CREATE TABLE `fb_posts` (
+  `post_key` varchar(160) NOT NULL,
+  `kind` varchar(16) NOT NULL,
+  `status` varchar(16) NOT NULL,
+  `fb_id` varchar(64) DEFAULT NULL,
+  `message` text DEFAULT NULL,
+  `error` varchar(512) DEFAULT NULL,
+  `attempts` tinyint(4) NOT NULL DEFAULT 0,
+  `created` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`post_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 CREATE TABLE `opportunities` (
   `date_added` timestamp NOT NULL DEFAULT current_timestamp(),
   `noticeId` varchar(32) NOT NULL,
