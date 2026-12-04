@@ -75,6 +75,13 @@ button, input, select { font: inherit; color: inherit; }
 :root[data-theme="dark"] .social { color: #a5a6ff; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .social { color: #a5a6ff; } }
 .social + .tabs { margin-left: 0; }
+.social + .social { margin-left: -8px; }
+/* Two social buttons + tabs don't fit on one line below ~1400px: icons only (labels stay in the title) */
+@media (max-width: 1400px) { .social span { display: none; } .social { padding: 7px 9px; } }
+.social.fb { color: #1564d1; }
+.social.fb svg { color: #1877f2; }
+:root[data-theme="dark"] .social.fb { color: #6aa8ff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .social.fb { color: #6aa8ff; } }
 .tab .count { color: var(--text-3); font-weight: 500; margin-left: 4px; }
 .theme-btn { border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 6px 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); }
 .theme-btn svg { width: 16px; height: 16px; }
