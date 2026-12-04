@@ -57,7 +57,7 @@ function db_query($conn, $sql, $params = array())
 
 $sam_api_key	= cfg('SAM_API_KEY');
 
-function postToMastodon($statusText, $imagePaths = []) 
+function postToMastodon($statusText, $imagePaths = [], $altText = '')
 {
     // Limit the number of images to 4 as Mastodon allows up to 4 images per post
     $imagePaths = array_slice($imagePaths, 0, 4);
@@ -69,8 +69,8 @@ function postToMastodon($statusText, $imagePaths = [])
     $escapedText = escapeshellarg($statusText);
     $escapedImages = array_map('escapeshellarg', $imagePaths);
 
-    // Build the command string
-    $command = $scriptPath . ' ' . $escapedText;
+    // Build the command string (alt text for the first image goes in through the environment)
+    $command = ($altText !== '' ? 'NASATOOT_ALT=' . escapeshellarg($altText) . ' ' : '') . $scriptPath . ' ' . $escapedText;
     foreach ($escapedImages as $escapedImage) {
         $command .= ' ' . $escapedImage;
     }

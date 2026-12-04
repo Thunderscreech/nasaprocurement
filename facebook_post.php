@@ -1,11 +1,12 @@
 <?php
 /*
- * Posts to the NASA Procurement Facebook Page.
+ * Posts to the NASA Procurement Facebook Page, plus the weekly report to Mastodon and Bluesky.
  *
- *   php facebook_post.php changes [--dry-run]            significant new contract actions (hourly cron, after contract_monitor)
- *   php facebook_post.php weekly [YYYY-MM-DD] [--dry-run] [--force]
+ *   php facebook_post.php changes [--dry-run]            significant new contract actions to Facebook (hourly cron, after contract_monitor)
+ *   php facebook_post.php weekly [YYYY-MM-DD] [--dry-run] [--force] [--only=facebook,mastodon,bluesky]
  *                                                        weekly report graphic for the week containing that date
- *                                                        (default: last full Mon-Sun week); --force reposts a week
+ *                                                        (default: last full Mon-Sun week) to each platform that
+ *                                                        doesn't have it yet; --force reposts a week
  *
  * --dry-run prints what would be posted and changes nothing. Obeys the bot's on/off switch
  * (turnoff.php / turnon.php). Every post is recorded in fb_posts, so nothing is posted twice.
@@ -26,6 +27,8 @@ require_once __DIR__.'/render_weekly_report.php';
 
 const FB_SITE		= 'https://deltayeet.net/nasaprocurement/';
 const FB_MAX_ATTEMPTS	= 3;
+//fb_posts key per platform for the weekly report. Facebook keeps the original "weekly:<monday>" key.
+const WEEKLY_PLATFORMS	= array('facebook' => 'weekly:', 'mastodon' => 'weekly-mastodon:', 'bluesky' => 'weekly-bluesky:');
 
 $args	= array_slice($argv, 1);
 $dry	= in_array('--dry-run', $args);
@@ -54,7 +57,15 @@ try
 		fb_post_changes($conn, $dry);
 	} else
 	{
-		fb_post_weekly($conn, $pos[1] ?? null, $dry, $force);
+		$only	= null;
+		foreach ($args as $a)
+		{
+			if (strpos($a, '--only=') === 0)
+			{
+				$only	= array_filter(explode(',', substr($a, 7)));
+			}
+		}
+		fb_post_weekly($conn, $pos[1] ?? null, $dry, $force, $only);
 	}
 	sc_errors_recovered();
 } catch (Throwable $e)
@@ -216,19 +227,37 @@ function fb_contract_link($cid)
    Weekly report
    ====================================================================== */
 
-function fb_post_weekly($conn, $date, $dry, $force)
+/*
+ * Render the week's graphic once, then post it to each platform that doesn't have it yet.
+ * Platforms are tracked separately, so a failure on one is retried next run without
+ * reposting to the others. $only limits it to some platforms (array of names).
+ */
+function fb_post_weekly($conn, $date, $dry, $force, $only = null)
 {
 	$start	= wr_week_start($date);
-	$key	= "weekly:$start";
-	$prev	= db_query($conn, "SELECT status, attempts FROM fb_posts WHERE post_key = ?", array($key))->fetch_assoc();
-	if ($prev && $prev['status'] === 'posted' && !$force)
+	$todo	= array();
+	foreach (WEEKLY_PLATFORMS as $platform => $prefix)
 	{
-		echo "Week of $start was already posted (use --force to post it again).\n";
-		return;
+		if ($only && !in_array($platform, $only))
+		{
+			continue;
+		}
+		$key	= $prefix.$start;
+		$prev	= db_query($conn, "SELECT status, attempts FROM fb_posts WHERE post_key = ?", array($key))->fetch_assoc();
+		if ($prev && $prev['status'] === 'posted' && !$force)
+		{
+			echo "$platform: week of $start already posted (--force posts it again).\n";
+			continue;
+		}
+		if ($prev && $prev['status'] === 'failed' && $prev['attempts'] >= FB_MAX_ATTEMPTS && !$force)
+		{
+			echo "$platform: week of $start failed ".FB_MAX_ATTEMPTS." times; fix the cause and rerun with --force.\n";
+			continue;
+		}
+		$todo[$platform]	= array('key' => $key, 'attempts' => (int)($prev['attempts'] ?? 0));
 	}
-	if ($prev && $prev['status'] === 'failed' && $prev['attempts'] >= FB_MAX_ATTEMPTS && !$force)
+	if (!$todo)
 	{
-		echo "Week of $start failed ".FB_MAX_ATTEMPTS." times; fix the cause and rerun with --force.\n";
 		return;
 	}
 
@@ -239,30 +268,188 @@ function fb_post_weekly($conn, $date, $dry, $force)
 	{
 		throw new RuntimeException("Couldn't render $out");
 	}
-	$caption	= fb_weekly_caption($d);
-	echo "Rendered $out\n\n$caption\n";
-	if ($dry)
+	echo "Rendered $out\n";
+	$alt	= weekly_alt_text($d);
+	echo "\n[alt text] $alt\n";
+
+	$failures	= array();
+	foreach ($todo as $platform => $t)
 	{
-		return;
+		$text	= $platform === 'facebook' ? fb_weekly_caption($d) : ($platform === 'mastodon' ? weekly_toot($d) : weekly_skeet($d));
+		echo "\n==== $platform (".mb_strlen($text)." chars) ====\n$text\n";
+		if ($dry)
+		{
+			continue;
+		}
+		try
+		{
+			$id	= weekly_post_to($platform, $out, $text, $alt);
+			fb_record($conn, $t['key'], 'weekly', 'posted', $id, $text, null, $t['attempts'] + 1);
+			echo "Posted to $platform: $id\n";
+		} catch (Throwable $e)
+		{
+			fb_record($conn, $t['key'], 'weekly', 'failed', null, $text, $e->getMessage(), $t['attempts'] + 1);
+			$failures[]	= "$platform: ".$e->getMessage();
+			if ($platform === 'facebook')
+			{
+				fb_report_error($e);
+			} else
+			{
+				echo "$platform post failed: ".$e->getMessage()."\n";
+				sc_log_error("Weekly report post to $platform failed: ".$e->getMessage());
+			}
+		}
 	}
-	try
+	if ($failures)
 	{
-		$id	= fb_post_photo($out, $caption);
-		fb_record($conn, $key, 'weekly', 'posted', $id, $caption, null, (int)($prev['attempts'] ?? 0) + 1);
-		echo "\nPosted: $id\n";
-	} catch (Throwable $e)
-	{
-		fb_record($conn, $key, 'weekly', 'failed', null, $caption, $e->getMessage(), (int)($prev['attempts'] ?? 0) + 1);
-		throw $e;
+		exit(1);
 	}
+}
+
+function weekly_post_to($platform, $png, $text, $alt)
+{
+	if ($platform === 'facebook')
+	{
+		return fb_post_photo($png, $text);
+	}
+	if ($platform === 'mastodon')
+	{
+		$r	= postToMastodon($text, array($png), $alt);
+		$out	= implode("\n", $r['output']);
+		if ($r['status'] !== 0)
+		{
+			if (preg_match('/failed with status (401|403)\b/', $out, $m))
+			{
+				sc_alert_critical("Mastodon rejected the bot's access token (HTTP {$m[1]})", array('key' => 'post-auth-mastodon'));
+			}
+			throw new RuntimeException('nasatoot.sh failed: '.substr(trim($out), -300));
+		}
+		if (strpos($out, 'Giving up on') !== false)
+		{
+			echo "Warning: Mastodon post went out without the image.\n";
+		}
+		foreach ($r['output'] as $line)
+		{
+			if (strpos($line, 'Response: ') === 0 && ($resp = json_decode(substr($line, 10), true)) && !empty($resp['id']))
+			{
+				return (string)($resp['url'] ?? $resp['id']);
+			}
+		}
+		return 'posted';
+	}
+	require_once __DIR__.'/bluesky_lib.inc';
+	$uri	= postToBluesky($text, array($png), $alt);
+	if (!$uri)
+	{
+		throw new RuntimeException('postToBluesky failed (details in the Bluesky log lines above)');
+	}
+	return $uri;
+}
+
+function weekly_range($d)
+{
+	$s	= strtotime($d['start']);
+	$e	= strtotime($d['end']);
+	return date('M j', $s).'–'.(date('M', $s) === date('M', $e) ? date('j', $e) : date('M j', $e)).', '.date('Y', $e);
+}
+
+function weekly_top_name($m)
+{
+	return fb_short_name($m['c']['name'], $m['root']['id'] !== $m['c']['id'] ? $m['root']['name'] : null);
+}
+
+//Mastodon: 500 characters. Drop "biggest" lines until it fits.
+function weekly_toot($d)
+{
+	$n	= array_sum(array_column($d['notices'], 'n'));
+	for ($k = 3; $k >= 0; $k--)
+	{
+		$lines	= array('NASA contract spending, week of '.weekly_range($d), '');
+		if ($d['funding'])
+		{
+			$lines[]	= 'Net obligated: '.wr_money($d['net']).' across '.$d['funding'].' funding action'.($d['funding'] == 1 ? '' : 's')
+				.' on '.$d['contracts'].' contract'.($d['contracts'] == 1 ? '' : 's').'.';
+			foreach (array_slice($d['top'], 0, $k) as $m)
+			{
+				$lines[]	= '• '.wr_money($m['amt']).': '.weekly_top_name($m);
+			}
+		} else
+		{
+			$lines[]	= 'No funding actions on the tracked contracts reported for this week yet.';
+		}
+		if ($n)
+		{
+			$lines[]	= '';
+			$lines[]	= "$n new NASA notices on SAM.gov.";
+		}
+		$lines[]	= '';
+		$lines[]	= FB_SITE.' #NASA #SpaceContracts';
+		$text		= implode("\n", $lines);
+		if (mb_strlen($text) <= 500)
+		{
+			return $text;
+		}
+	}
+	return mb_substr($text, 0, 499).'…';
+}
+
+//Bluesky: 300 graphemes. One sentence plus the biggest action, then the link (bsky_fit_text trims if needed).
+function weekly_skeet($d)
+{
+	$n	= array_sum(array_column($d['notices'], 'n'));
+	$head	= 'NASA contract spending, week of '.weekly_range($d).': ';
+	if ($d['funding'])
+	{
+		$head	.= wr_money($d['net']).' net across '.$d['funding'].' funding action'.($d['funding'] == 1 ? '' : 's').'.';
+		if ($d['top'])
+		{
+			$head	.= ' Biggest: '.wr_money($d['top'][0]['amt']).', '.weekly_top_name($d['top'][0]).'.';
+		}
+	} else
+	{
+		$head	.= 'no funding actions reported yet.';
+	}
+	if ($n)
+	{
+		$head	.= " $n new SAM.gov notices.";
+	}
+	return $head."\n".FB_SITE;
+}
+
+//Screen-reader description of the graphic, built from the same numbers
+function weekly_alt_text($d)
+{
+	$parts	= array('NASA Procurement weekly contract report for '.weekly_range($d).'.');
+	$parts[]	= 'Net obligated '.wr_money($d['net']).' ('.wr_money($d['added']).' added'.($d['removed'] < 0 ? ', '.wr_money($d['removed']).' removed' : '').') in '
+		.$d['funding'].' funding actions; '.$d['contracts'].' contracts changed; '.array_sum(array_column($d['notices'], 'n')).' SAM.gov notices posted.';
+	if ($d['states'])
+	{
+		arsort($d['states']);
+		$st	= array();
+		foreach ($d['states'] as $s => $v) $st[] = "$s ".wr_money($v);
+		$parts[]	= 'Map of where the work is done: '.implode(', ', $st).'.';
+	}
+	if ($d['programs'])
+	{
+		$pr	= array();
+		foreach (array_slice($d['programs'], 0, 5) as $p) $pr[] = $p['name'].' '.wr_money($p['amt']);
+		$parts[]	= 'Programs funded: '.implode('; ', $pr).'.';
+	}
+	$weeks	= $d['weeks'];
+	$avg	= array_sum(array_slice($weeks, 0, -1)) / max(1, count($weeks) - 1);
+	$parts[]	= 'Trend chart: this week '.wr_money(end($weeks)).' against a prior '.(count($weeks) - 1).'-week average of '.wr_money($avg).'.';
+	if ($d['top'])
+	{
+		$tp	= array();
+		foreach ($d['top'] as $m) $tp[] = wr_money($m['amt']).' '.weekly_top_name($m);
+		$parts[]	= 'Biggest actions: '.implode('; ', $tp).'.';
+	}
+	return implode(' ', $parts);
 }
 
 function fb_weekly_caption($d)
 {
-	$s	= strtotime($d['start']);
-	$e	= strtotime($d['end']);
-	$range	= date('M j', $s).'–'.(date('M', $s) === date('M', $e) ? date('j', $e) : date('M j', $e)).', '.date('Y', $e);
-	$lines	= array("NASA contract spending, week of $range");
+	$lines	= array('NASA contract spending, week of '.weekly_range($d));
 	$lines[]	= '';
 	if ($d['funding'])
 	{

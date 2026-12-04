@@ -13,7 +13,7 @@ task orders and spending changes.
 | `procurement_check.php` | every 10 min | Takes up to 5 unposted NASA notices, renders them (`render_opportunity.php`, plus `render_addl_pages.php` for long notices), and posts to Mastodon (`nasatoot.sh`) and Bluesky (`bluesky_lib.inc`). Each platform is tracked separately, so a retry never double-posts. |
 | `contract_monitor.php` | hourly | For contracts in `hv_contracts`, finds new child task orders and new modifications on USAspending and sends alerts. |
 | `facebook_post.php changes` | hourly, after `contract_monitor.php` | Posts significant new contract actions to the Facebook Page: any action moving at least $10M either way, or a new base award of at least $1M, first seen in the last 72 h. At most 3 per run. Recorded in `fb_posts`, so nothing posts twice. The first real run records what is already there as `baseline` without posting. |
-| `facebook_post.php weekly` | Wednesdays | Renders the weekly report graphic for the previous Mon-Sun (`render_weekly_report.php`: totals, a US tile map of where the work is done, programs funded, a 12-week trend, biggest actions, SAM.gov notices) and posts it with a caption. |
+| `facebook_post.php weekly` | Wednesdays | Posts to Facebook, Mastodon and Bluesky (each tracked separately in `fb_posts`, with alt text; `--only=mastodon,bluesky` limits it). Renders the weekly report graphic for the previous Mon-Sun (`render_weekly_report.php`: totals, a US tile map of where the work is done, programs funded, a 12-week trend, biggest actions, SAM.gov notices) with a caption fitted to each platform. |
 | `turnon.php` / `turnoff.php` | manual | Pause or resume posting (`control_data.active`). |
 
 Shared code: `common.inc` (DB connection, helpers, `db_query()` prepared statements),

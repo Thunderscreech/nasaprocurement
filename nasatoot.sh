@@ -12,6 +12,7 @@ if [ -z "$ACCESS_TOKEN" ] || [ -z "$INSTANCE_URL" ]; then
 fi
 POST_TEXT="$1"  # The text of the toot
 IMG_PATHS=("${@:2:4}")  # Accept up to 4 image paths as additional arguments
+ALT_TEXT="${NASATOOT_ALT:-}"  # Optional image description (alt text) for the first image
 
 # Array to hold media IDs
 MEDIA_IDS=()
@@ -31,9 +32,13 @@ for IMG_PATH in "${IMG_PATHS[@]}"; do
     MEDIA_ID=""
     for ATTEMPT in 1 2 3; do
         echo "Uploading media (attempt $ATTEMPT): $IMG_PATH"
+        DESC_ARGS=()
+        if [[ -n "$ALT_TEXT" && ${#MEDIA_IDS[@]} -eq 0 ]]; then
+            DESC_ARGS=(--form-string "description=${ALT_TEXT:0:1500}")
+        fi
         MEDIA_RESPONSE=$(curl -s --connect-timeout 15 --max-time 120 -w "\n%{http_code}" -X POST "$INSTANCE_URL/api/v2/media" \
             -H "Authorization: Bearer $ACCESS_TOKEN" \
-            -F "file=@$IMG_PATH")
+            -F "file=@$IMG_PATH" "${DESC_ARGS[@]}")
         MEDIA_JSON=$(echo "$MEDIA_RESPONSE" | sed '$d')
         MEDIA_STATUS=$(echo "$MEDIA_RESPONSE" | tail -n1)
 
